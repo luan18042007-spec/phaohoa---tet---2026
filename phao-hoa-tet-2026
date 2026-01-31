@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pháo Hoa Tết 2026</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            background: #000;
+            cursor: crosshair;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #firework-button {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 25px 60px;
+            font-size: 28px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #ff0000, #ff6600, #ffd700);
+            color: white;
+            border: 4px solid #ffd700;
+            border-radius: 25px;
+            cursor: pointer;
+            z-index: 50;
+            box-shadow: 0 0 50px rgba(255, 215, 0, 0.9);
+            transition: all 0.3s;
+            text-shadow: 3px 3px 6px rgba(0,0,0,0.8);
+        }
+
+        #firework-button:hover {
+            transform: translateX(-50%) scale(1.1);
+            box-shadow: 0 0 70px rgba(255, 215, 0, 1);
+        }
+
+        #firework-button:active {
+            transform: translateX(-50%) scale(0.95);
+        }
+
+        .new-year-text {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 120px;
+            font-weight: bold;
+            color: #ffd700;
+            text-shadow: 0 0 40px rgba(255, 215, 0, 1),
+                         0 0 80px rgba(255, 100, 0, 1),
+                         0 0 120px rgba(255, 0, 0, 0.8),
+                         5px 5px 15px rgba(0,0,0,0.9);
+            z-index: 150;
+            pointer-events: none;
+            white-space: nowrap;
+            letter-spacing: 12px;
+            animation: appearText 3s ease-out forwards;
+        }
+
+        @keyframes appearText {
+            0% {
+                opacity: 0;
+                transform: translateX(-50%) scale(0.3) rotateY(90deg);
+            }
+            50% {
+                opacity: 1;
+                transform: translateX(-50%) scale(1.3) rotateY(0deg);
+            }
+            100% {
+                opacity: 1;
+                transform: translateX(-50%) scale(1) rotateY(0deg);
+            }
+        }
+
+        .click-indicator {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            border: 4px solid #ffd700;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 1000;
+            animation: clickPulse 0.6s ease-out;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.8);
+        }
+
+        @keyframes clickPulse {
+            0% {
+                transform: translate(-50%, -50%) scale(0.5);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(-50%, -50%) scale(2);
+                opacity: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <button id="firework-button" onclick="launchMegaFireworkShow()">🎆 BẮN PHÁO HOA LIÊN HOÀN 🎆</button>
+
+    <script>
+        // Three.js setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000510);
+        scene.fog = new THREE.Fog(0x000510, 30, 150);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 25;
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
+        scene.add(ambientLight);
+
+        const pointLight1 = new THREE.PointLight(0xffd700, 1.5, 150);
+        pointLight1.position.set(20, 20, 20);
+        scene.add(pointLight1);
+
+        const pointLight2 = new THREE.PointLight(0xff0000, 1, 150);
+        pointLight2.position.set(-20, -20, 20);
+        scene.add(pointLight2);
+
+        const pointLight3 = new THREE.PointLight(0x00ff00, 1, 150);
+        pointLight3.position.set(0, 20, -20);
+        scene.add(pointLight3);
+
+        const pointLight4 = new THREE.PointLight(0x0066ff, 1, 150);
+        pointLight4.position.set(20, -20, -20);
+        scene.add(pointLight4);
+
+        // Stars background
+        const starsGeometry = new THREE.BufferGeometry();
+        const starsCount = 3000;
+        const starsPositions = new Float32Array(starsCount * 3);
+
+        for (let i = 0; i < starsCount * 3; i++) {
+            starsPositions[i] = (Math.random() - 0.5) * 200;
+        }
+
+        starsGeometry.setAttribute('position', new THREE.BufferAttribute(starsPositions, 3));
+        const starsMaterial = new THREE.PointsMaterial({
+            color: 0xffffff,
+            size: 0.2,
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending
+        });
+
+        const stars = new THREE.Points(starsGeometry, starsMaterial);
+        scene.add(stars);
+
+        // Firework System
+        class Firework {
+            constructor(x, y, z, size = 'normal') {
+                this.particles = [];
+                this.x = x;
+                this.y = y;
+                this.z = z;
+                this.exploded = false;
+                this.rocketSpeed = 0.6;
+                this.targetY = y + (Math.random() * 20 + 15);
+                this.size = size;
+                this.hue = Math.random() * 360;
+                this.group = new THREE.Group();
+                scene.add(this.group);
+
+                this.createRocket();
+            }
+
+            createRocket() {
+                const geometry = new THREE.SphereGeometry(0.4, 12, 12);
+                const material = new THREE.MeshBasicMaterial({ 
+                    color: new THREE.Color().setHSL(this.hue / 360, 1, 0.6),
+                    transparent: true
+                });
+                this.rocket = new THREE.Mesh(geometry, material);
+                this.rocket.position.set(this.x, this.y, this.z);
+                this.group.add(this.rocket);
+
+                // Trail particles
+                this.trail = [];
+                for (let i = 0; i < 15; i++) {
+                    const trailGeo = new THREE.SphereGeometry(0.2, 8, 8);
+                    const trailMat = new THREE.MeshBasicMaterial({ 
+                        color: new THREE.Color().setHSL(this.hue / 360, 1, 0.5),
+                        transparent: true,
+                        opacity: 0.6 - i * 0.04
+                    });
+                    const trailParticle = new THREE.Mesh(trailGeo, trailMat);
+                    trailParticle.visible = false;
+                    this.group.add(trailParticle);
+                    this.trail.push(trailParticle);
+                }
+            }
+
+            update() {
+                if (!this.exploded) {
+                    this.y += this.rocketSpeed;
+                    this.rocket.position.y = this.y;
+
+                    // Update trail
+                    for (let i = this.trail.length - 1; i > 0; i--) {
+                        this.trail[i].position.copy(this.trail[i - 1].position);
+                        this.trail[i].visible = true;
+                    }
+                    this.trail[0].position.copy(this.rocket.position);
+                    this.trail[0].visible = true;
+
+                    if (this.y >= this.targetY) {
+                        this.explode();
+                    }
+                } else {
+                    let allDead = true;
+                    this.particles.forEach((p, index) => {
+                        p.position.x += p.velocity.x;
+                        p.position.y += p.velocity.y;
+                        p.position.z += p.velocity.z;
+                        
+                        p.velocity.y -= 0.02; // Gravity
+                        p.velocity.multiplyScalar(0.98); // Air resistance
+                        
+                        p.material.opacity -= p.fadeRate;
+                        
+                        if (p.scale) {
+                            p.scale.multiplyScalar(0.98);
+                        }
+                        
+                        if (p.material.opacity <= 0) {
+                            this.group.remove(p);
+                            this.particles.splice(index, 1);
+                        } else {
+                            allDead = false;
+                        }
+                    });
+
+                    return !allDead;
+                }
+                return true;
+            }
+
+            explode() {
+                this.exploded = true;
+                this.group.remove(this.rocket);
+                this.trail.forEach(t => this.group.remove(t));
+
+                let particleCount = 200;
+                let layers = 2;
+                let explosionRadius = 8;
+
+                if (this.size === 'large') {
+                    particleCount = 400;
+                    layers = 3;
+                    explosionRadius = 12;
+                } else if (this.size === 'mega') {
+                    particleCount = 600;
+                    layers = 4;
+                    explosionRadius = 18;
+                }
+
+                // Create explosion in spherical layers
+                for (let layer = 0; layer < layers; layer++) {
+                    const layerParticles = Math.floor(particleCount / layers);
+                    
+                    for (let i = 0; i < layerParticles; i++) {
+                        // Spherical distribution
+                        const phi = Math.acos(2 * Math.random() - 1);
+                        const theta = 2 * Math.PI * Math.random();
+                        
+                        const radius = explosionRadius * (0.8 + layer * 0.3);
+                        const speed = (0.4 + Math.random() * 0.3) * (1 + layer * 0.15);
+                        
+                        const vx = Math.sin(phi) * Math.cos(theta) * speed;
+                        const vy = Math.sin(phi) * Math.sin(theta) * speed;
+                        const vz = Math.cos(phi) * speed;
+
+                        const particleSize = 0.25 + Math.random() * 0.15;
+
+                        const geometry = new THREE.SphereGeometry(particleSize, 8, 8);
+                        
+                        let hue = this.hue;
+                        if (this.size === 'mega') {
+                            hue = (this.hue + Math.random() * 120 - 60) % 360;
+                        }
+                        
+                        const color = new THREE.Color().setHSL(hue / 360, 1, 0.6);
+                        const material = new THREE.MeshBasicMaterial({ 
+                            color: color,
+                            transparent: true,
+                            opacity: 1,
+                            blending: THREE.AdditiveBlending
+                        });
+                        
+                        const particle = new THREE.Mesh(geometry, material);
+                        particle.position.set(this.x, this.y, this.z);
+                        particle.velocity = new THREE.Vector3(vx, vy, vz);
+                        particle.fadeRate = 0.004 + Math.random() * 0.003;
+                        
+                        this.group.add(particle);
+                        this.particles.push(particle);
+
+                        // Add glow sphere
+                        const glowGeo = new THREE.SphereGeometry(particleSize * 2, 8, 8);
+                        const glowMat = new THREE.MeshBasicMaterial({ 
+                            color: color,
+                            transparent: true,
+                            opacity: 0.4,
+                            blending: THREE.AdditiveBlending
+                        });
+                        const glow = new THREE.Mesh(glowGeo, glowMat);
+                        particle.add(glow);
+                    }
+                }
+
+                // Secondary sparks
+                for (let i = 0; i < 50; i++) {
+                    const angle = (i / 50) * Math.PI * 2;
+                    const ringRadius = explosionRadius * 0.5;
+                    const speed = 0.3;
+                    
+                    const vx = Math.cos(angle) * speed;
+                    const vz = Math.sin(angle) * speed;
+
+                    const geometry = new THREE.SphereGeometry(0.15, 6, 6);
+                    const material = new THREE.MeshBasicMaterial({ 
+                        color: 0xffffff,
+                        transparent: true,
+                        opacity: 1,
+                        blending: THREE.AdditiveBlending
+                    });
+                    
+                    const spark = new THREE.Mesh(geometry, material);
+                    spark.position.set(this.x, this.y, this.z);
+                    spark.velocity = new THREE.Vector3(vx, 0, vz);
+                    spark.fadeRate = 0.01;
+                    
+                    this.group.add(spark);
+                    this.particles.push(spark);
+                }
+
+                // Flash effect
+                this.createFlash();
+            }
+
+            createFlash() {
+                const flashPower = this.size === 'mega' ? 4 : this.size === 'large' ? 3 : 2;
+                
+                const originalInt1 = pointLight1.intensity;
+                const originalInt2 = pointLight2.intensity;
+                const originalInt3 = pointLight3.intensity;
+                
+                pointLight1.intensity = 8 * flashPower;
+                pointLight2.intensity = 6 * flashPower;
+                pointLight3.intensity = 6 * flashPower;
+                
+                setTimeout(() => {
+                    pointLight1.intensity = originalInt1;
+                    pointLight2.intensity = originalInt2;
+                    pointLight3.intensity = originalInt3;
+                }, 80);
+            }
+
+            destroy() {
+                scene.remove(this.group);
+            }
+        }
+
+        const activeFireworks = [];
+
+        function launchFirework(x, y, z, size = 'normal') {
+            const firework = new Firework(x, y, z, size);
+            activeFireworks.push(firework);
+        }
+
+        function showNewYearText() {
+            const existingTexts = document.querySelectorAll('.new-year-text');
+            existingTexts.forEach(text => text.remove());
+
+            const text = document.createElement('div');
+            text.className = 'new-year-text';
+            text.textContent = 'CHÚC MỪNG NĂM MỚI';
+            document.body.appendChild(text);
+
+            setTimeout(() => {
+                text.remove();
+            }, 5000);
+        }
+
+        function launchMegaFireworkShow() {
+            showNewYearText();
+
+            // Launch spectacular fireworks show
+            const positions = [
+                {x: -15, z: -10},
+                {x: 15, z: -10},
+                {x: -10, z: 5},
+                {x: 10, z: 5},
+                {x: 0, z: 0},
+                {x: -20, z: -5},
+                {x: 20, z: -5},
+                {x: -5, z: -8},
+                {x: 5, z: -8},
+            ];
+
+            positions.forEach((pos, index) => {
+                setTimeout(() => {
+                    const size = index === 4 ? 'mega' : index % 3 === 0 ? 'large' : 'normal';
+                    launchFirework(pos.x, -15, pos.z, size);
+                }, index * 300);
+            });
+
+            // Additional bursts
+            setTimeout(() => {
+                for (let i = 0; i < 8; i++) {
+                    setTimeout(() => {
+                        const x = (Math.random() - 0.5) * 25;
+                        const z = (Math.random() - 0.5) * 20;
+                        launchFirework(x, -15, z, 'large');
+                    }, i * 200);
+                }
+            }, 3000);
+        }
+
+        // Auto launch fireworks
+        setInterval(() => {
+            if (Math.random() > 0.5) {
+                const x = (Math.random() - 0.5) * 20;
+                const z = (Math.random() - 0.5) * 15;
+                const size = Math.random() > 0.7 ? 'large' : 'normal';
+                launchFirework(x, -15, z, size);
+            }
+        }, 2000);
+
+        // Click to launch firework
+        renderer.domElement.addEventListener('click', (event) => {
+            const rect = renderer.domElement.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+
+            // Convert to 3D coordinates
+            const mouse = new THREE.Vector2();
+            mouse.x = (x / rect.width) * 2 - 1;
+            mouse.y = -(y / rect.height) * 2 + 1;
+
+            const worldX = mouse.x * 20;
+            const worldZ = (Math.random() - 0.5) * 10;
+
+            const size = Math.random() > 0.8 ? 'mega' : Math.random() > 0.5 ? 'large' : 'normal';
+            launchFirework(worldX, -15, worldZ, size);
+
+            // Create click indicator
+            const indicator = document.createElement('div');
+            indicator.className = 'click-indicator';
+            indicator.style.left = event.clientX + 'px';
+            indicator.style.top = event.clientY + 'px';
+            document.body.appendChild(indicator);
+
+            setTimeout(() => {
+                document.body.removeChild(indicator);
+            }, 600);
+        });
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Rotate stars
+            stars.rotation.y += 0.0002;
+            stars.rotation.x += 0.0001;
+
+            // Update fireworks
+            for (let i = activeFireworks.length - 1; i >= 0; i--) {
+                if (!activeFireworks[i].update()) {
+                    activeFireworks[i].destroy();
+                    activeFireworks.splice(i, 1);
+                }
+            }
+
+            // Animate lights
+            const time = Date.now() * 0.0003;
+            pointLight1.position.x = Math.sin(time * 0.7) * 20;
+            pointLight1.position.y = Math.cos(time * 0.5) * 20;
+            
+            pointLight2.position.x = Math.cos(time * 0.4) * 20;
+            pointLight2.position.y = Math.sin(time * 0.3) * 20;
+
+            pointLight3.position.z = Math.cos(time * 0.6) * 20;
+
+            pointLight4.position.x = Math.sin(time * 0.5) * 15;
+            pointLight4.position.z = Math.cos(time * 0.4) * 15;
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Launch initial show
+        setTimeout(() => {
+            launchMegaFireworkShow();
+        }, 1000);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
