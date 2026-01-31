@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>AK47 vs Zombie Forest</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Arial', sans-serif; background: #000; }
+        #ui { position: fixed; top: 20px; left: 20px; color: white; z-index: 10; pointer-events: none; }
+        #health { font-size: 35px; color: #ff0000; text-shadow: 2px 2px #000; letter-spacing: 5px; }
+        #score-board { font-size: 20px; color: #ffd700; margin-top: 10px; }
+        #crosshair { position: fixed; top: 50%; left: 50%; width: 14px; height: 14px; border: 2px solid lime; border-radius: 50%; transform: translate(-50%, -50%); z-index: 5; }
+        #overlay { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.8); display: flex; justify-content: center; 
+            align-items: center; flex-direction: column; color: white; z-index: 100; cursor: pointer;
+        }
+        #result { font-size: 100px; font-weight: 900; display: none; text-align: center; }
+        .win { color: #00ff00; text-shadow: 0 0 30px #00ff00; }
+        .lose { color: #ff0000; text-shadow: 0 0 30px #ff0000; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div id="health">❤️❤️❤️❤️❤️</div>
+        <div id="score-board">TIÊU DIỆT ZOMBIE: <span id="score">0</span> / 1000</div>
+    </div>
+
+    <div id="crosshair"></div>
+
+    <div id="overlay">
+        <div id="result"></div>
+        <h1 id="hint">BẤM ĐỂ BẮT ĐẦU SINH TỒN</h1>
+        <p>W,A,S,D: Di chuyển | Chuột: Bắn AK47</p>
+    </div>
+
+    <script type="importmap">
+        { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // --- CẤU HÌNH THẾ GIỚI ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050a05); 
+        scene.fog = new THREE.Fog(0x050a05, 1, 45);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.2));
+        const spotLight = new THREE.PointLight(0x00ff00, 1, 20); // Ánh sáng xanh nhẹ quanh người
+        camera.add(spotLight);
+        scene.add(camera);
+
+        // Mặt đất rừng
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({color: 0x0a1a0a}));
+        ground.rotation.x = -Math.PI / 2;
+        scene.add(ground);
+
+        // Tạo rừng rậm cây cối
+        for(let i=0; i<250; i++) {
+            const h = 2 + Math.random() * 5;
+            const tree = new THREE.Mesh(
+                new THREE.BoxGeometry(0.5, h, 0.5),
+                new THREE.MeshLambertMaterial({color: 0x051a05})
+            );
+            const x = Math.random()*150 - 75, z = Math.random()*150 - 75;
+            if(Math.abs(x) > 5 || Math.abs(z) > 5) {
+                tree.position.set(x, h/2, z);
+                scene.add(tree);
+            }
+        }
+
+        // --- CHI TIẾT SÚNG AK47 ---
+        const ak47 = new THREE.Group();
+        const woodMat = new THREE.MeshStandardMaterial({color: 0x4b2d1e});
+        const metalMat = new THREE.MeshStandardMaterial({color: 0x111111, metalness: 0.8});
+
+        const mainBody = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.4), metalMat);
+        const handGuard = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.25), woodMat);
+        handGuard.position.z = -0.25;
+        const stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.15, 0.3), woodMat);
+        stock.position.z = 0.3;
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6), metalMat);
+        barrel.rotation.x = Math.PI/2; barrel.position.z = -0.5;
+        const mag = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.25, 0.12), metalMat); // Băng đạn AK
+        mag.position.set(0, -0.15, -0.1); mag.rotation.x = 0.2;
+
+        ak47.add(mainBody, handGuard, stock, barrel, mag);
+        ak47.position.set(0.35, -0.35, -0.5);
+        camera.add(ak47);
+
+        // --- LOGIC GAME ---
+        let score = 0, health = 5, isGameOver = false, isLocked = false;
+        const keys = {}, zombies = [];
+
+        const overlay = document.getElementById('overlay');
+        const resultDiv = document.getElementById('result');
+
+        overlay.addEventListener('click', () => {
+            if(!isGameOver) document.body.requestPointerLock();
+            else location.reload();
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            isLocked = document.pointerLockElement === document.body;
+            overlay.style.display = isLocked ? 'none' : 'flex';
+        });
+
+        window.addEventListener('keydown', (e) => keys[e.code] = true);
+        window.addEventListener('keyup', (e) => keys[e.code] = false);
+        window.addEventListener('mousemove', (e) => {
+            if (isLocked && !isGameOver) {
+                camera.rotation.y -= e.movementX * 0.003;
+                camera.rotation.x -= e.movementY * 0.003;
+                camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x));
+            }
+        });
+
+        // Tạo Zombie hình người
+        function spawnZombie() {
+            if(isGameOver || !isLocked) return;
+            const zomb = new THREE.Group();
+            const skin = new THREE.MeshStandardMaterial({color: 0x3a5a3a}); // Màu da zombie
+            
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1, 0.3), skin);
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), skin);
+            head.position.y = 0.7;
+            const armR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.8, 0.15), skin);
+            armR.position.set(0.4, 0.1, -0.3); armR.rotation.x = -1.2; // Tay đưa về phía trước
+            const armL = armR.clone(); armL.position.x = -0.4;
+            
+            zomb.add(torso, head, armR, armL);
+            const angle = Math.random() * Math.PI * 2;
+            zomb.position.set(Math.cos(angle)*35, 0.5, Math.sin(angle)*35);
+            scene.add(zomb);
+            zombies.push(zomb);
+        }
+        setInterval(spawnZombie, 2000);
+
+        window.addEventListener('mousedown', () => {
+            if(!isLocked || isGameOver) return;
+            
+            // Giật súng
+            ak47.position.z += 0.06;
+            setTimeout(()=> ak47.position.z -= 0.06, 50);
+
+            const ray = new THREE.Raycaster();
+            ray.setFromCamera({x:0, y:0}, camera);
+            const hits = ray.intersectObjects(zombies, true);
+
+            if(hits.length > 0) {
+                let hitZomb = hits[0].object;
+                while(hitZomb.parent && !zombies.includes(hitZomb)) hitZomb = hitZomb.parent;
+                
+                scene.remove(hitZomb);
+                zombies.splice(zombies.indexOf(hitZomb), 1);
+                score += 100;
+                document.getElementById('score').innerText = score;
+                if(score >= 1000) end(true);
+            }
+        });
+
+        function end(win) {
+            isGameOver = true;
+            document.exitPointerLock();
+            resultDiv.innerText = win ? "THẮNG" : "THUA";
+            resultDiv.className = win ? "win" : "lose";
+            resultDiv.style.display = "block";
+            document.getElementById('hint').innerText = "BẤM ĐỂ CHƠI LẠI";
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(isLocked && !isGameOver) {
+                const speed = 0.15;
+                const dir = new THREE.Vector3();
+                camera.getWorldDirection(dir);
+                dir.y = 0; dir.normalize();
+                const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0), dir).normalize();
+
+                if(keys['KeyW']) camera.position.add(dir.multiplyScalar(speed));
+                if(keys['KeyS']) camera.position.sub(dir.multiplyScalar(speed));
+                if(keys['KeyA']) camera.position.add(side.multiplyScalar(speed));
+                if(keys['KeyD']) camera.position.sub(side.multiplyScalar(speed));
+
+                zombies.forEach((z, i) => {
+                    const toMe = new THREE.Vector3().subVectors(camera.position, z.position);
+                    const dist = toMe.length();
+                    // Zombie đi chậm rãi rải từ từ (0.02)
+                    z.position.add(toMe.normalize().multiplyScalar(0.025));
+                    z.lookAt(camera.position.x, 0.5, camera.position.z);
+
+                    if(dist < 1.5) {
+                        health--;
+                        scene.remove(z);
+                        zombies.splice(i, 1);
+                        document.getElementById('health').innerText = "❤️".repeat(health);
+                        if(health <= 0) end(false);
+                    }
+                });
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
